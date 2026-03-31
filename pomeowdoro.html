@@ -1,0 +1,403 @@
+Pomodoro Timer.
+
+"<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Boxy Pomodoro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&family=Inter:wght@400;800&display=swap');
+
+        :root {
+            --cube-size: 300px; /* Slightly larger cube to accommodate bigger screen */
+            --half-cube: 150px;
+            --screen-size: 220px; /* Increased from 190px */
+            --orange-primary: #ff7e33;
+            --orange-glow: rgba(255, 126, 51, 0.5);
+        }
+
+        body {
+            background-color: #e5e7eb;
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            perspective: 1200px;
+        }
+
+        /* 3D Scene Setup */
+        .scene {
+            width: var(--cube-size);
+            height: var(--cube-size);
+            perspective: 1200px;
+            cursor: grab;
+        }
+
+        .scene:active { cursor: grabbing; }
+
+        .cube {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+
+        /* Individual Faces */
+        .face {
+            position: absolute;
+            width: var(--cube-size);
+            height: var(--cube-size);
+            background: #ffffff;
+            border: 1px solid rgba(0,0,0,0.08);
+            border-radius: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-sizing: border-box;
+            box-shadow: inset 0 0 50px rgba(0,0,0,0.03);
+            backface-visibility: visible;
+            user-select: none;
+        }
+
+        .face-front  { transform: rotateY(0deg) translateZ(var(--half-cube)); }
+        .face-back   { transform: rotateY(180deg) translateZ(var(--half-cube)); }
+        .face-right  { transform: rotateY(90deg) translateZ(var(--half-cube)); }
+        .face-left   { transform: rotateY(-90deg) translateZ(var(--half-cube)); }
+        .face-top    { transform: rotateX(90deg) translateZ(var(--half-cube)); }
+        .face-bottom { transform: rotateX(-90deg) translateZ(var(--half-cube)); }
+
+        .face-top { background: #ffffff; border-bottom: 4px solid #eee; }
+        .face-bottom { background: #dcdcdc; }
+        .face-right, .face-left { background: #f8f8f8; }
+
+        /* Digital Screen Styling - Larger Size */
+        .screen {
+            width: var(--screen-size);
+            height: var(--screen-size);
+            background: #0a0a0a;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.5), inset 0 0 25px rgba(255,255,255,0.05);
+            overflow: hidden;
+        }
+
+        .timer-text {
+            font-family: 'JetBrains+Mono', monospace;
+            color: #fff;
+            font-size: 3rem; /* Adjusted for better fit in the larger circle */
+            z-index: 10;
+            letter-spacing: -2px;
+            text-shadow: 0 0 15px rgba(255,255,255,0.2);
+            white-space: nowrap;
+        }
+
+        /* Ticks Animation Logic */
+        .segments-container {
+            position: absolute;
+            width: 90%; /* Scale relative to screen size */
+            height: 90%;
+            transform: rotate(-90deg);
+        }
+
+        .tick-track {
+            fill: none;
+            stroke-width: 10;
+            stroke-dasharray: 1.2 1.8; 
+            stroke-linecap: butt;
+        }
+
+        .tick-bg { stroke: #1a1a1a; }
+
+        .tick-active {
+            stroke: var(--orange-primary);
+            transition: stroke-dashoffset 0.3s ease-out;
+            filter: drop-shadow(0 0 4px var(--orange-glow));
+        }
+
+        /* Mask for smooth drain */
+        #progressMask circle {
+            fill: none;
+            stroke: white;
+            stroke-width: 15;
+            stroke-dasharray: 100 100;
+            stroke-dashoffset: 0;
+            transition: stroke-dashoffset 1s linear;
+        }
+
+        /* Side Number Labels */
+        .side-num {
+            font-size: 6rem;
+            font-weight: 800;
+            color: #374151;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            line-height: 0.8;
+            transition: transform 0.3s ease;
+        }
+        
+        .face:hover .side-num {
+            transform: scale(1.05);
+            color: var(--orange-primary);
+        }
+
+        .side-min {
+            font-size: 1.2rem;
+            letter-spacing: 4px;
+            margin-top: 15px;
+            color: #9ca3af;
+        }
+
+        /* UI Controls */
+        .ui-overlay {
+            position: fixed;
+            bottom: 40px;
+            display: flex;
+            gap: 16px;
+            z-index: 100;
+        }
+
+        .btn {
+            background: white;
+            padding: 14px 32px;
+            border-radius: 20px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid rgba(0,0,0,0.05);
+        }
+
+        .btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 20px 30px -10px rgba(0,0,0,0.2);
+        }
+
+        .btn-orange {
+            background: var(--orange-primary);
+            color: white;
+            border: none;
+        }
+
+        @keyframes pulse-glow {
+            0%, 100% { opacity: 0.7; transform: scale(0.98); }
+            50% { opacity: 1; transform: scale(1); }
+        }
+
+        .running .tick-active {
+            animation: pulse-glow 2s ease-in-out infinite;
+        }
+
+        .mode-hint {
+            position: fixed;
+            top: 40px;
+            color: #6b7280;
+            font-weight: 700;
+            letter-spacing: 0.1em;
+            background: rgba(255,255,255,0.7);
+            padding: 10px 24px;
+            border-radius: 99px;
+            backdrop-filter: blur(8px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        }
+    </style>
+</head>
+<body>
+
+    <div class="mode-hint">
+        DRAG TO EXPLORE • CLICK FACE TO SET
+    </div>
+
+    <div class="scene" id="scene">
+        <div class="cube" id="cube">
+            <!-- Front Face: The Larger Screen -->
+            <div class="face face-front">
+                <div class="screen" id="displayScreen">
+                    <svg class="segments-container" viewBox="0 0 100 100">
+                        <defs>
+                            <mask id="progressMask">
+                                <circle cx="50" cy="50" r="44" pathLength="100" id="maskCircle"></circle>
+                            </mask>
+                        </defs>
+                        <circle class="tick-track tick-bg" cx="50" cy="50" r="44"></circle>
+                        <circle class="tick-track tick-active" cx="50" cy="50" r="44" mask="url(#progressMask)"></circle>
+                    </svg>
+                    <div id="timerText" class="timer-text">25 00</div>
+                </div>
+            </div>
+
+            <!-- Side Presets -->
+            <div class="face face-right" onclick="selectMode(5, 'Y')">
+                <div class="side-num">5 <span class="side-min">MIN</span></div>
+            </div>
+            <div class="face face-left" onclick="selectMode(10, 'Y')">
+                <div class="side-num">10 <span class="side-min">MIN</span></div>
+            </div>
+            <div class="face face-top" onclick="selectMode(50, 'X')">
+                <div class="side-num">50 <span class="side-min">MIN</span></div>
+            </div>
+            <div class="face face-bottom" onclick="selectMode(25, 'X')">
+                <div class="side-num">25 <span class="side-min">MIN</span></div>
+            </div>
+            <div class="face face-back">
+                <div class="side-num" style="font-size: 2.5rem; color: #cbd5e1">FOCUS<span class="side-min">MODE</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="ui-overlay">
+        <button id="startBtn" class="btn btn-orange" onclick="toggleTimer()">START</button>
+        <button class="btn" onclick="resetTimer()">RESET</button>
+    </div>
+
+    <script>
+        const cube = document.getElementById('cube');
+        const scene = document.getElementById('scene');
+        const timerText = document.getElementById('timerText');
+        const maskCircle = document.getElementById('maskCircle');
+        const startBtn = document.getElementById('startBtn');
+        const displayScreen = document.getElementById('displayScreen');
+
+        let timeLeft = 25 * 60;
+        let totalTime = 25 * 60;
+        let timerInterval = null;
+        let isRunning = false;
+        
+        let currentRotateX = -15;
+        let currentRotateY = 35;
+
+        function updateCubeTransform() {
+            cube.style.transform = `rotateX(${currentRotateX}deg) rotateY(${currentRotateY}deg)`;
+        }
+        updateCubeTransform();
+
+        let isDragging = false;
+        let startX, startY;
+
+        scene.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            startX = e.pageX;
+            startY = e.pageY;
+            cube.style.transition = 'none';
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+            const deltaX = e.pageX - startX;
+            const deltaY = e.pageY - startY;
+            currentRotateY += deltaX * 0.4;
+            currentRotateX -= deltaY * 0.4;
+            updateCubeTransform();
+            startX = e.pageX;
+            startY = e.pageY;
+        });
+
+        window.addEventListener('mouseup', () => {
+            isDragging = false;
+            cube.style.transition = 'transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1)';
+        });
+
+        function updateDisplay() {
+            const minutes = Math.floor(timeLeft / 60);
+            const seconds = timeLeft % 60;
+            // Using a non-breaking space or standard space for the split look
+            timerText.textContent = `${minutes.toString().padStart(2, '0')} ${seconds.toString().padStart(2, '0')}`;
+            
+            const progress = (timeLeft / totalTime) * 100;
+            maskCircle.style.strokeDashoffset = 100 - progress;
+        }
+
+        function toggleTimer() {
+            if (isRunning) pauseTimer();
+            else startTimer();
+        }
+
+        function startTimer() {
+            if (timeLeft <= 0) return;
+            isRunning = true;
+            startBtn.textContent = 'PAUSE';
+            displayScreen.classList.add('running');
+            
+            currentRotateX = -5;
+            currentRotateY = 0;
+            updateCubeTransform();
+
+            timerInterval = setInterval(() => {
+                if (timeLeft > 0) {
+                    timeLeft--;
+                    updateDisplay();
+                } else {
+                    clearInterval(timerInterval);
+                    timerFinished();
+                }
+            }, 1000);
+            
+            maskCircle.style.transition = 'stroke-dashoffset 1s linear';
+        }
+
+        function pauseTimer() {
+            isRunning = false;
+            clearInterval(timerInterval);
+            startBtn.textContent = 'RESUME';
+            displayScreen.classList.remove('running');
+            maskCircle.style.transition = 'stroke-dashoffset 0.3s ease-out';
+        }
+
+        function resetTimer() {
+            pauseTimer();
+            timeLeft = totalTime;
+            startBtn.textContent = 'START';
+            updateDisplay();
+        }
+
+        function selectMode(mins, axis) {
+            pauseTimer();
+            totalTime = mins * 60;
+            timeLeft = totalTime;
+            
+            cube.style.transition = 'transform 0.8s cubic-bezier(0.5, 0, 0.2, 1.2)';
+            if (axis === 'Y') currentRotateY += 360;
+            else currentRotateX += 360;
+            
+            updateCubeTransform();
+
+            setTimeout(() => {
+                currentRotateX = -10;
+                currentRotateY = 0;
+                updateCubeTransform();
+                updateDisplay();
+                startBtn.textContent = 'START';
+            }, 400);
+        }
+
+        function timerFinished() {
+            isRunning = false;
+            startBtn.textContent = 'RESTART';
+            displayScreen.classList.remove('running');
+            
+            let i = 0;
+            const shake = setInterval(() => {
+                currentRotateY += (i % 2 === 0 ? 4 : -4);
+                updateCubeTransform();
+                if (i++ > 20) {
+                    clearInterval(shake);
+                    currentRotateX = -15;
+                    currentRotateY = 35;
+                    updateCubeTransform();
+                }
+            }, 40);
+        }
+
+        updateDisplay();
+    </script>
+</body>
+</html>”
